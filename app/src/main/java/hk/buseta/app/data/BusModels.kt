@@ -14,7 +14,8 @@ data class BusRouteItem(
     val direction: String, // "O" or "I"
     val serviceType: String = "1",
     val originTc: String,
-    val destTc: String
+    val destTc: String,
+    val fareText: String = ""
 ) {
     val apiDirection: String
         get() = if (direction == "O") "outbound" else "inbound"
@@ -34,7 +35,8 @@ data class BusStopItem(
     val nameTc: String,
     val nameEn: String,
     val lat: Double? = null,
-    val lng: Double? = null
+    val lng: Double? = null,
+    val fareText: String = ""
 )
 
 data class EtaEntry(

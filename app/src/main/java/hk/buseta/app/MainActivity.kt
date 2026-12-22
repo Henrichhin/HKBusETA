@@ -497,6 +497,15 @@ private fun RouteCard(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
+            if (route.fareText.isNotBlank()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                NeoBadge(
+                    text = route.fareText,
+                    backgroundColor = NeoColors.ElectricLime,
+                    fontSize = 12.sp
+                )
+            }
         }
     }
 }
@@ -517,16 +526,18 @@ private fun RouteDetailScreen(
             .fillMaxSize()
             .padding(horizontal = 16.dp)
     ) {
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(12.dp))
 
         // Top Bar
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
             NeoBrutalCard(
                 containerColor = NeoColors.CardWhite,
                 shadowOffset = 3.dp,
+                cornerRadius = 10.dp,
                 onClick = onBack
             ) {
                 Box(modifier = Modifier.padding(10.dp)) {
@@ -537,33 +548,80 @@ private fun RouteDetailScreen(
                     )
                 }
             }
-            Spacer(modifier = Modifier.width(12.dp))
-            NeoBrutalCard(
-                modifier = Modifier.weight(1f),
-                containerColor = headerBg,
-                shadowOffset = 3.dp
+            NeoBadge(
+                text = "${route.operator.labelTc} · ${route.operator.code}",
+                backgroundColor = headerBg,
+                textColor = headerFg,
+                fontSize = 12.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        // Redesigned Route Hero Card with Full Fare
+        NeoBrutalCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = headerBg,
+            shadowOffset = 5.dp,
+            cornerRadius = 14.dp
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = route.route,
-                        fontSize = 24.sp,
+                        fontSize = 36.sp,
                         fontWeight = FontWeight.Black,
-                        color = headerFg
+                        color = headerFg,
+                        letterSpacing = (-1).sp
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "往 ${route.destTc}",
-                        fontSize = 16.sp,
+                        fontSize = 17.sp,
                         fontWeight = FontWeight.Black,
                         color = headerFg,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = "由 ${route.originTc}",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = headerFg.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (route.fareText.isNotBlank()) {
+                    NeoBrutalCard(
+                        containerColor = NeoColors.ElectricLime,
+                        shadowOffset = 3.dp,
+                        borderWidth = 2.5.dp,
+                        cornerRadius = 10.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "全程車費",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Black,
+                                color = NeoColors.InkBlack
+                            )
+                            Text(
+                                text = route.fareText,
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.Black,
+                                color = NeoColors.InkBlack
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -582,6 +640,24 @@ private fun RouteDetailScreen(
                     selectedStopId = state.expandedStopId
                 )
                 Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    NeoBadge(
+                        text = "沿途分站 (${state.stops.size})",
+                        backgroundColor = NeoColors.CtbYellow,
+                        fontSize = 12.sp
+                    )
+                    Text(
+                        text = "撳站名睇實時 ETA",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.DarkGray
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
 
@@ -597,15 +673,16 @@ private fun RouteDetailScreen(
             }
             else -> {
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 28.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp)
                 ) {
                     items(state.stops, key = { "${it.seq}_${it.stopId}" }) { stop ->
                         val isExpanded = state.expandedStopId == stop.stopId
                         val etas = state.etaMap[stop.stopId].orEmpty()
                         val isLoadingEta = state.loadingEtaStopIds.contains(stop.stopId)
-                        StopEtaCard(
+                        StopEtaTimelineCard(
                             stop = stop,
+                            accentColor = headerBg,
                             isExpanded = isExpanded,
                             isLoadingEta = isLoadingEta,
                             etas = etas,
@@ -621,8 +698,9 @@ private fun RouteDetailScreen(
 }
 
 @Composable
-private fun StopEtaCard(
+private fun StopEtaTimelineCard(
     stop: BusStopItem,
+    accentColor: Color,
     isExpanded: Boolean,
     isLoadingEta: Boolean,
     etas: List<EtaEntry>,
@@ -630,123 +708,149 @@ private fun StopEtaCard(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    NeoBrutalCard(
+    Row(
         modifier = modifier.fillMaxWidth(),
-        containerColor = if (isExpanded) NeoColors.ElectricLime else NeoColors.CardWhite,
-        shadowOffset = 4.dp,
-        onClick = onClick
+        verticalAlignment = Alignment.CenterVertically
     ) {
+        // Timeline spine & node
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp)
+            modifier = Modifier.width(34.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .background(
+                        if (isExpanded) NeoColors.ElectricLime else accentColor,
+                        RoundedCornerShape(14.dp)
+                    )
+                    .border(2.5.dp, NeoColors.InkBlack, RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(30.dp)
-                        .background(NeoColors.InkBlack, RoundedCornerShape(6.dp)),
-                    contentAlignment = Alignment.Center
+                Text(
+                    text = stop.seq.toString(),
+                    color = if (isExpanded || accentColor == NeoColors.CtbYellow) NeoColors.InkBlack else Color.White,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.width(6.dp))
+
+        NeoBrutalCard(
+            modifier = Modifier.weight(1f),
+            containerColor = if (isExpanded) NeoColors.ElectricLime else NeoColors.CardWhite,
+            shadowOffset = if (isExpanded) 5.dp else 3.dp,
+            cornerRadius = 10.dp,
+            onClick = onClick
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = stop.seq.toString(),
-                        color = Color.White,
-                        fontWeight = FontWeight.Black,
-                        fontSize = 13.sp
-                    )
-                }
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stop.nameTc,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Black,
-                        color = NeoColors.InkBlack
-                    )
-                    if (stop.nameEn.isNotBlank()) {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = stop.nameEn,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.DarkGray,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            text = stop.nameTc,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Black,
+                            color = NeoColors.InkBlack
+                        )
+                        if (stop.nameEn.isNotBlank()) {
+                            Text(
+                                text = stop.nameEn,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.DarkGray,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (isExpanded) {
+                        LiveEtaPulseDot()
+                        Spacer(modifier = Modifier.width(8.dp))
+                    }
+                    if (stop.fareText.isNotBlank()) {
+                        NeoBadge(
+                            text = stop.fareText,
+                            backgroundColor = if (isExpanded) NeoColors.CardWhite else NeoColors.MutedGray,
+                            fontSize = 12.sp
                         )
                     }
                 }
-                if (isExpanded) {
-                    LiveEtaPulseDot()
-                }
-            }
 
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = fadeIn(tween(180)) + expandVertically(),
-                exit = fadeOut(tween(140)) + shrinkVertically()
-            ) {
-                Column(modifier = Modifier.padding(top = 12.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.dp)
-                            .background(NeoColors.InkBlack)
-                    )
-                    Spacer(modifier = Modifier.height(10.dp))
+                AnimatedVisibility(
+                    visible = isExpanded,
+                    enter = fadeIn(tween(180)) + expandVertically(),
+                    exit = fadeOut(tween(140)) + shrinkVertically()
+                ) {
+                    Column(modifier = Modifier.padding(top = 12.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(2.dp)
+                                .background(NeoColors.InkBlack)
+                        )
+                        Spacer(modifier = Modifier.height(10.dp))
 
-                    when {
-                        isLoadingEta -> {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    color = NeoColors.InkBlack,
-                                    strokeWidth = 3.dp
-                                )
-                                Text("更新到站時間中...", fontWeight = FontWeight.Black, fontSize = 13.sp)
+                        when {
+                            isLoadingEta -> {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        color = NeoColors.InkBlack,
+                                        strokeWidth = 3.dp
+                                    )
+                                    Text("更新到站時間中...", fontWeight = FontWeight.Black, fontSize = 13.sp)
+                                }
                             }
-                        }
-                        etas.isEmpty() -> {
-                            Text("暫無實時班次資料", fontWeight = FontWeight.Black, fontSize = 14.sp)
-                        }
-                        else -> {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    etas.forEachIndexed { idx, entry ->
-                                        val timeText = when (val mins = entry.minutesRemaining) {
-                                            null -> entry.remarkTc.ifBlank { "—" }
-                                            0 -> "即將到達"
-                                            else -> "$mins 分鐘"
+                            etas.isEmpty() -> {
+                                Text("暫無實時班次資料", fontWeight = FontWeight.Black, fontSize = 14.sp)
+                            }
+                            else -> {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        etas.forEachIndexed { idx, entry ->
+                                            val timeText = when (val mins = entry.minutesRemaining) {
+                                                null -> entry.remarkTc.ifBlank { "—" }
+                                                0 -> "即將到達"
+                                                else -> "$mins 分鐘"
+                                            }
+                                            NeoBadge(
+                                                text = timeText,
+                                                backgroundColor = if (idx == 0) NeoColors.NeoCyan else NeoColors.CardWhite,
+                                                fontSize = 13.sp
+                                            )
                                         }
-                                        NeoBadge(
-                                            text = timeText,
-                                            backgroundColor = if (idx == 0) NeoColors.NeoCyan else NeoColors.CardWhite,
-                                            fontSize = 13.sp
+                                    }
+                                    NeoBrutalCard(
+                                        containerColor = NeoColors.CardWhite,
+                                        shadowOffset = 2.dp,
+                                        borderWidth = 2.dp,
+                                        onClick = onRefresh
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "更新ETA",
+                                            modifier = Modifier
+                                                .padding(6.dp)
+                                                .size(16.dp),
+                                            tint = NeoColors.InkBlack
                                         )
                                     }
-                                }
-                                NeoBrutalCard(
-                                    containerColor = NeoColors.CardWhite,
-                                    shadowOffset = 2.dp,
-                                    borderWidth = 2.dp,
-                                    onClick = onRefresh
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Refresh,
-                                        contentDescription = "更新ETA",
-                                        modifier = Modifier
-                                            .padding(6.dp)
-                                            .size(16.dp),
-                                        tint = NeoColors.InkBlack
-                                    )
                                 }
                             }
                         }

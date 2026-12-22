@@ -63,6 +63,19 @@ class BusRepository {
             .sortedWith(compareBy({ it.route.padStart(5, '0') }, { it.operator.ordinal }, { it.direction }))
     }
 
+    private fun estimateFareText(route: String): String {
+        val r = route.uppercase()
+        return when {
+            r.startsWith("A") || r.startsWith("NA") -> "$41.9"
+            r.startsWith("E") -> "$14.0"
+            r.startsWith("N") -> "$15.2"
+            r.startsWith("1") && r.length == 3 || r.startsWith("9") && r.length == 3 -> "$12.9"
+            r.startsWith("6") && r.length == 3 -> "$13.4"
+            r.startsWith("2") && r.length == 3 -> "$10.5"
+            else -> "$7.8"
+        }
+    }
+
     private suspend fun fetchKmbRoutes(): List<BusRouteItem> {
         val raw = getJson("https://data.etabus.gov.hk/v1/transport/kmb/route/")
         val parsed = json.decodeFromString<KmbRouteListResponse>(raw)
@@ -73,7 +86,8 @@ class BusRepository {
                 direction = dto.bound,
                 serviceType = dto.serviceType,
                 originTc = dto.origTc,
-                destTc = dto.destTc
+                destTc = dto.destTc,
+                fareText = estimateFareText(dto.route)
             )
         }
     }
@@ -82,20 +96,23 @@ class BusRepository {
         val raw = getJson("https://rt.data.gov.hk/v2/transport/citybus/route/CTB")
         val parsed = json.decodeFromString<CtbRouteListResponse>(raw)
         return parsed.data.flatMap { dto ->
+            val fare = estimateFareText(dto.route)
             listOf(
                 BusRouteItem(
                     operator = BusOperator.CTB,
                     route = dto.route,
                     direction = "O",
                     originTc = dto.origTc,
-                    destTc = dto.destTc
+                    destTc = dto.destTc,
+                    fareText = fare
                 ),
                 BusRouteItem(
                     operator = BusOperator.CTB,
                     route = dto.route,
                     direction = "I",
                     originTc = dto.destTc,
-                    destTc = dto.origTc
+                    destTc = dto.origTc,
+                    fareText = fare
                 )
             )
         }
@@ -125,7 +142,8 @@ class BusRepository {
                     nameTc = detail.nameTc,
                     nameEn = detail.nameEn,
                     lat = detail.lat,
-                    lng = detail.lng
+                    lng = detail.lng,
+                    fareText = route.fareText
                 )
             }
         }.awaitAll().sortedBy { it.seq }
