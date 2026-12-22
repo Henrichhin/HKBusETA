@@ -16,8 +16,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -89,6 +95,20 @@ class MainActivity : ComponentActivity() {
 fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
     val state by vm.uiState.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.ROUTES) }
+    var isBottomBarVisible by remember { mutableStateOf(true) }
+
+    val nestedScrollConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (available.y < -8f && isBottomBarVisible) {
+                    isBottomBarVisible = false
+                } else if (available.y > 8f && !isBottomBarVisible) {
+                    isBottomBarVisible = true
+                }
+                return Offset.Zero
+            }
+        }
+    }
 
     BackHandler(enabled = state.selectedRoute != null) {
         vm.closeRoute()
@@ -99,6 +119,7 @@ fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
             .fillMaxSize()
             .background(NeoColors.CreamBg)
             .statusBarsPadding()
+            .nestedScroll(nestedScrollConnection)
     ) {
         AnimatedContent(
             targetState = state.selectedRoute,
@@ -157,16 +178,28 @@ fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
             }
         }
 
-        // Animated floating bottom navigation bar (shown on main tabs)
+        // Animated floating bottom navigation bar: slides down out of view on scroll down
         AnimatedVisibility(
-            visible = state.selectedRoute == null,
-            enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-            exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+            visible = state.selectedRoute == null && isBottomBarVisible,
+            enter = slideInVertically(
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioLowBouncy,
+                    stiffness = Spring.StiffnessMediumLow
+                ),
+                initialOffsetY = { it + 48 }
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(
+                animationSpec = tween(durationMillis = 220),
+                targetOffsetY = { it + 48 }
+            ) + fadeOut(tween(160)),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             NeoFloatingBottomBar(
                 selectedTab = selectedTab,
-                onSelectTab = { selectedTab = it }
+                onSelectTab = {
+                    selectedTab = it
+                    isBottomBarVisible = true
+                }
             )
         }
     }
