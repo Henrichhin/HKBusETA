@@ -95,11 +95,16 @@ class MainActivity : ComponentActivity() {
 fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
     val state by vm.uiState.collectAsState()
     var selectedTab by remember { mutableStateOf(MainTab.ROUTES) }
+    var autoHideBottomBar by remember { mutableStateOf(true) }
     var isBottomBarVisible by remember { mutableStateOf(true) }
 
-    val nestedScrollConnection = remember {
+    val nestedScrollConnection = remember(autoHideBottomBar) {
         object : NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (!autoHideBottomBar) {
+                    if (!isBottomBarVisible) isBottomBarVisible = true
+                    return Offset.Zero
+                }
                 if (available.y < -8f && isBottomBarVisible) {
                     isBottomBarVisible = false
                 } else if (available.y > 8f && !isBottomBarVisible) {
@@ -168,19 +173,21 @@ fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
                             subtitle = "將常用路線及巴士站釘選喺度，一撳即睇 ETA",
                             accentColor = NeoColors.CtbYellow
                         )
-                        MainTab.SETTINGS -> PlaceholderTabScreen(
-                            title = "設定",
-                            subtitle = "數據來源：九巴 / 城巴開放數據 API\n參考：hk-bus-crawling · route-waypoints",
-                            accentColor = NeoColors.NeoPink
+                        MainTab.SETTINGS -> SettingsTabScreen(
+                            autoHideBottomBar = autoHideBottomBar,
+                            onAutoHideChange = { enabled ->
+                                autoHideBottomBar = enabled
+                                if (!enabled) isBottomBarVisible = true
+                            }
                         )
                     }
                 }
             }
         }
 
-        // Animated floating bottom navigation bar: slides down out of view on scroll down
+        // Animated floating bottom navigation bar: slides down out of view on scroll down when enabled
         AnimatedVisibility(
-            visible = state.selectedRoute == null && isBottomBarVisible,
+            visible = state.selectedRoute == null && (!autoHideBottomBar || isBottomBarVisible),
             enter = slideInVertically(
                 animationSpec = spring(
                     dampingRatio = Spring.DampingRatioLowBouncy,
@@ -201,6 +208,126 @@ fun HKBusEtaApp(vm: BusEtaViewModel = viewModel()) {
                     isBottomBarVisible = true
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun SettingsTabScreen(
+    autoHideBottomBar: Boolean,
+    onAutoHideChange: (Boolean) -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp)
+            .padding(top = 14.dp, bottom = 110.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text(
+            text = "設定",
+            fontSize = 30.sp,
+            fontWeight = FontWeight.Black,
+            color = NeoColors.InkBlack,
+            letterSpacing = (-1).sp
+        )
+
+        // Bottom Navigation Behavior Card
+        NeoBrutalCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = NeoColors.CardWhite,
+            shadowOffset = 4.dp,
+            cornerRadius = 12.dp
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(
+                    text = "底部導航模式",
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Black,
+                    color = NeoColors.InkBlack
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "選擇浮動導航欄係固定顯示，定係向下滑動頁面時自動收合",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.DarkGray
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    NeoBrutalCard(
+                        modifier = Modifier.weight(1f),
+                        containerColor = if (!autoHideBottomBar) NeoColors.NeoCyan else NeoColors.CardWhite,
+                        shadowOffset = if (!autoHideBottomBar) 3.dp else 2.dp,
+                        borderWidth = 2.5.dp,
+                        cornerRadius = 10.dp,
+                        onClick = { onAutoHideChange(false) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "固定顯示",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = NeoColors.InkBlack
+                            )
+                        }
+                    }
+                    NeoBrutalCard(
+                        modifier = Modifier.weight(1f),
+                        containerColor = if (autoHideBottomBar) NeoColors.ElectricLime else NeoColors.CardWhite,
+                        shadowOffset = if (autoHideBottomBar) 3.dp else 2.dp,
+                        borderWidth = 2.5.dp,
+                        cornerRadius = 10.dp,
+                        onClick = { onAutoHideChange(true) }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "滑動收合",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Black,
+                                color = NeoColors.InkBlack
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // Data Source Card
+        NeoBrutalCard(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = NeoColors.NeoPink,
+            shadowOffset = 4.dp,
+            cornerRadius = 12.dp
+        ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text(
+                    text = "數據來源",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Black,
+                    color = NeoColors.InkBlack
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "九巴 / 城巴開放數據 API\n參考：hk-bus-crawling · route-waypoints",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NeoColors.InkBlack
+                )
+            }
         }
     }
 }
